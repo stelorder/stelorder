@@ -37,6 +37,7 @@ class OrderTransformer {
 
     public function transform(&$order): void {
         $customerId = $order["customer_id"];
+        $order["prices_include_tax"] = wc_prices_include_tax();
         
         if (filter_var($customerId, FILTER_VALIDATE_INT) === false || $customerId < 0) {
             return;
@@ -296,7 +297,9 @@ class OrderTransformer {
                         "price" => $product->get_price(),
                         "stock_quantity" => $realStock,
                         "description" => $product->get_description(),
-                        "global_unique_id" => $product->get_global_unique_id()
+                        "global_unique_id" => $product->get_global_unique_id(),
+                        "is_taxable" => $product->is_taxable(),
+                        "tax_combinations" => ProductTransformer::loadTaxCombinations($product),
                     ];
                     // Añadimos el producto a la lista de productos del pedido
                     $addedProductIds[] = $resultProductId;

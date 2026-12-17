@@ -11,6 +11,9 @@ use Stel\Verifactu\Controllers\DTOs\PublishProductsDto;
 use Stel\Verifactu\Controllers\DTOs\QueryDocumentsDto;
 use Stel\Verifactu\Controllers\DTOs\QueryJobsDto;
 use Stel\Verifactu\Controllers\DTOs\QueryProductsDto;
+use Stel\Verifactu\Controllers\DTOs\RegisterViewAccessDto;
+use Stel\Verifactu\Controllers\DTOs\DeleteOrphanWebhooksDto;
+use Stel\Verifactu\Controllers\DTOs\ReprovisionIntegrationDto;
 use Stel\Verifactu\Controllers\DTOs\SaveExternalProduct;
 use Stel\Verifactu\Controllers\DTOs\SaveExternalProductIdDto;
 use Stel\Verifactu\Controllers\DTOs\SaveExternalProductImages;
@@ -28,12 +31,17 @@ use Stel\Verifactu\Logs\Logger;
 use Stel\Verifactu\Logs\TransientLog;
 use Stel\Verifactu\Repositories\SiteDetailsRepository;
 use Stel\Verifactu\Services\AccountService;
+use Stel\Verifactu\Services\EnvironmentService;
 use Stel\Verifactu\Services\DTOs\CreateIntegrationDTO;
 use Stel\Verifactu\Services\DTOs\SaveWebhookDTO;
 use Stel\Verifactu\Services\IntegrationService;
 use Stel\Verifactu\Services\InvoiceOrderDetailsService;
 use Stel\Verifactu\Services\ProductService;
+use Stel\Verifactu\Services\OrphanWebhookService;
+use Stel\Verifactu\Services\ReprovisionService;
+use Stel\Verifactu\Services\Exceptions\ReprovisionException;
 use Stel\Verifactu\Services\SyncService;
+use Stel\Verifactu\Services\ViewAccessService;
 use Stel\Verifactu\Services\WCWebhookService;
 use Stel\Verifactu\Services\StelService;
 use WP_Error;
@@ -79,6 +87,10 @@ class StelVerifactuController {
 				if ( ! str_starts_with( $request->get_route(), '/stel/verifactu/v1/' ) ) {
                 	return $response;
             	}
+				// Un acceso a vista correcto ya queda registrado como log `view`: no se duplica
+				if ( $request->get_route() === '/stel/verifactu/v1/views' && $response instanceof WP_REST_Response ) {
+					return $response;
+				}
 
                 $raw_ip = $_SERVER['REMOTE_ADDR'] ?? '';
                 $ip     = sanitize_text_field( wp_unslash( $raw_ip ) );
@@ -132,6 +144,21 @@ class StelVerifactuController {
 			array(
 				'methods'   => 'POST',
 				'callback'  => array( $this, 'auth_platform' ),
+				'permission_callback' => array( $this, 'check_auth_platform' ),
+			)
+		) );
+		register_rest_route( $this->namespace, '/env', array(
+			array(
+				'methods'   => 'POST',
+				'callback'  => array( $this, 'get_environment' ),
+				'permission_callback' => array( $this, 'check_auth_platform' ),
+			)
+		) );
+		// PL-2: plugins activos con flag de incompatibilidad
+		register_rest_route( $this->namespace, '/env/plugins', array(
+			array(
+				'methods'   => 'POST',
+				'callback'  => array( $this, 'get_active_plugins' ),
 				'permission_callback' => array( $this, 'check_auth_platform' ),
 			)
 		) );
@@ -413,6 +440,41 @@ class StelVerifactuController {
 				'permission_callback' => array( $this, 'check_auth_platform' ),
 			)
 		) );
+		// Estado local de webhooks con delivery_url para el diagnóstico de consistencia
+		// Ruta propia porque POST /webhooks ya es save_legacy_subscriptions. POST para recibir el auth_token en el body;
+		// sólo lectura y con dryRun=true obligatorio.
+		register_rest_route( $this->namespace,'/webhooks/dry-run', array(
+			array(
+				'methods'   => 'POST',
+				'callback'  => array( $this, 'get_webhooks_dry_run' ),
+				'permission_callback' => array( $this, 'check_auth_platform' ),
+			)
+		) );
+		// Registro de accesos a las vistas
+		// PL-8: reprovisión de la integración local desde el MS
+		register_rest_route( $this->namespace,'/integration', array(
+			array(
+				'methods'   => 'POST',
+				'callback'  => array( $this, 'reprovision_integration' ),
+				'permission_callback' => array( $this, 'check_auth_platform' ),
+			),
+		) );
+		// PL-9: eliminación de webhooks de WooCommerce huérfanos
+		register_rest_route( $this->namespace,'/webhooks/orphans', array(
+			array(
+				'methods'   => 'DELETE',
+				'callback'  => array( $this, 'delete_orphan_webhooks' ),
+				'permission_callback' => array( $this, 'check_auth_platform' ),
+			),
+		) );
+
+		register_rest_route( $this->namespace,'/views', array(
+			array(
+				'methods'   => 'POST',
+				'callback'  => array( $this, 'register_view_access' ),
+				'permission_callback' => array( $this, 'check_auth_platform' ),
+			)
+		) );
 		register_rest_route( $this->namespace,'/events', array(
 			array(
 				'methods'   => 'GET',
@@ -609,6 +671,70 @@ class StelVerifactuController {
 		}
 	}
 
+	public function get_webhooks_dry_run( $request ) {
+		$params = $request->get_json_params();
+		if ( ! isset( $params['dryRun'] ) || true !== $params['dryRun'] ) {
+			return new WP_Error( 'rest_invalid_argument', 'Only dryRun=true is supported.', array( 'status' => 400 ) );
+		}
+		try {
+			return rest_ensure_response( $this->integrationService->getWebhooksDryRun() );
+		} catch ( \Throwable $e ) {
+			return new WP_Error( 'rest_internal_error', $e->getMessage(), array( 'status' => 500 ) );
+		}
+	}
+
+	/**
+	 * PL-8 (`POST …/integration`): guarda la integración del MS con su token y crea los webhooks de sus
+	 * suscriptores. 200 aunque algún webhook falle (va `FAILED` en la respuesta); 409/503 si no se cambió nada.
+	 */
+	public function reprovision_integration( WP_REST_Request $request ) {
+		$params = $request->get_json_params();
+		if ( ! is_array( $params ) || empty( $params ) ) {
+			return new WP_Error( 'rest_invalid_argument', 'Request body must be an array not empty', array( 'status' => 400 ) );
+		}
+		try {
+			$dto = DTODeserializerValidator::getInstance()->deserializeAndValidate( $params, ReprovisionIntegrationDto::class );
+			return rest_ensure_response( ReprovisionService::getInstance()->reprovision( $dto ) );
+		} catch ( InvalidArgumentException $e ) {
+			return new WP_Error( 'rest_invalid_argument', $e->getMessage(), array( 'status' => 400 ) );
+		} catch ( ReprovisionException $e ) {
+			return new WP_Error( $e->getErrorCode(), $e->getMessage(), array( 'status' => $e->getStatus() ) );
+		} catch ( \Throwable $e ) {
+			return new WP_Error( 'rest_internal_error', 'An error occurred reprovisioning the integration', array( 'status' => 500 ) );
+		}
+	}
+
+	public function delete_orphan_webhooks( WP_REST_Request $request ) {
+		$params = $request->get_json_params();
+		if ( ! is_array( $params ) || empty( $params ) ) {
+			return new WP_Error( 'rest_invalid_argument', 'Request body must be an array not empty', array( 'status' => 400 ) );
+		}
+		try {
+			$dto = DTODeserializerValidator::getInstance()->deserializeAndValidate( $params, DeleteOrphanWebhooksDto::class );
+			return rest_ensure_response( OrphanWebhookService::getInstance()->deleteOrphans( $dto->ids ) );
+		} catch ( InvalidArgumentException $e ) {
+			return new WP_Error( 'rest_invalid_argument', $e->getMessage(), array( 'status' => 400 ) );
+		} catch ( \Throwable $e ) {
+			return new WP_Error( 'rest_internal_error', 'An error occurred deleting the orphan webhooks', array( 'status' => 500 ) );
+		}
+	}
+
+	public function register_view_access( WP_REST_Request $request ) {
+		$params = $request->get_json_params();
+		if ( ! is_array( $params ) || empty( $params ) ) {
+			return new WP_Error( 'rest_invalid_argument', 'Request body must be an array not empty', array( 'status' => 400 ) );
+		}
+		try {
+			$dto = DTODeserializerValidator::getInstance()->deserializeAndValidate( $params, RegisterViewAccessDto::class );
+			ViewAccessService::getInstance()->record( $dto );
+			return new WP_REST_Response( array( 'logged' => true ), WP_Http::ACCEPTED );
+		} catch ( InvalidArgumentException $e ) {
+			return new WP_Error( 'rest_invalid_argument', $e->getMessage(), array( 'status' => 400 ) );
+		} catch ( \Throwable $e ) {
+			return new WP_Error( 'rest_internal_error', $e->getMessage(), array( 'status' => 500 ) );
+		}
+	}
+
 	public function get_integration_summary( $request ) {
 		try {
 			$summary = $this->integrationService->getIntegrationSummary();
@@ -756,6 +882,25 @@ class StelVerifactuController {
 		return new WP_REST_Response(array(
 			'message' => 'Authorization successful',
 		), WP_Http::OK);
+	}
+
+	/**
+	 * Versión del plugin, WordPress/PHP/WooCommerce, sitio, tema y WP-Cron.
+	 */
+	public function get_environment( WP_REST_Request $request ) {
+		try {
+			return rest_ensure_response( EnvironmentService::getInstance()->getEnvironment() );
+		} catch ( \Throwable $e ) {
+			return new WP_Error( 'rest_internal_error', $e->getMessage(), array( 'status' => 500 ) );
+		}
+	}
+
+	public function get_active_plugins( WP_REST_Request $request ) {
+		try {
+			return rest_ensure_response( EnvironmentService::getInstance()->getActivePlugins() );
+		} catch ( \Throwable $e ) {
+			return new WP_Error( 'rest_internal_error', $e->getMessage(), array( 'status' => 500 ) );
+		}
 	}
 
 	public function delete_integration(WP_REST_Request $request ) {

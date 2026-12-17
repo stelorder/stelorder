@@ -98,7 +98,13 @@
     "client_ref": "Customer reference",
     "product_ref": "Product reference",
     "warehouse": "Warehouse",
-    "warehouse_placeholder": "Main warehouse"
+    "warehouse_placeholder": "Main warehouse",
+    "sync_taxes": {
+      "label": "Synchronize product taxes",
+      "yes": "Yes",
+      "no": "No",
+      "help": "By default, taxes are not synced and products are created in STEL Order without taxes.\nIf you enable this option, taxes are synced between both platforms based on their settings and the store location. If no taxes apply, the product remains tax-free.\nIf WooCommerce includes taxes in the price, they are deducted when syncing to STEL Order and added back when sent to WooCommerce.\nImportant: configure the exact same taxes on both platforms to avoid price discrepancies."
+    }
   },
   "modal_save": "Saved successfully!",
   "modal_select_state": {

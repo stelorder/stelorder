@@ -69,24 +69,25 @@
 
             "# 4. Preparar directorio de salida",
             "rm -f stel-order.zip",
-            "mkdir -p build/plugin",
+            "rm -rf build",
+            "mkdir -p build/stel-order",
 
             "# 5. Copiar assets del panel React",
             "cd src/react-admin-panel && npm install && npm run build",
-            "cp -r src/react-admin-panel/dist/assets build/plugin/assets",
+            "cp -r src/react-admin-panel/dist/assets build/stel-order/assets",
             "rm -rf src/react-admin-panel/dist",
 
             "# 6. Copiar archivos del plugin",
-            "cp stel-order.php build/plugin/stel-order.php",
-            "cp -r src build/plugin/",
-            "rm -rf build/plugin/src/react-admin-panel",
-            "cp -r vendor build/plugin/vendor",
-            "cp -r vendor-prefixed build/plugin/vendor-prefixed",
-            "cp composer.json build/plugin/composer.json",
-            "cp readme.txt build/plugin/readme.txt",
+            "cp stel-order.php build/stel-order/stel-order.php",
+            "cp -r src build/stel-order/",
+            "rm -rf build/stel-order/src/react-admin-panel",
+            "cp -r vendor build/stel-order/vendor",
+            "cp -r vendor-prefixed build/stel-order/vendor-prefixed",
+            "cp composer.json build/stel-order/composer.json",
+            "cp readme.txt build/stel-order/readme.txt",
 
-            "# 7. Generar zip",
-            "cd build/plugin && zip -r ../../stel-order.zip .",
+            "# 7. Generar zip (con la carpeta del plugin en la raíz del zip: si no, WordPress la instala con un sufijo aleatorio)",
+            "cd build && zip -r ../stel-order.zip stel-order",
 
             "# 8. Limpieza",
             "rm -rf build vendor-prefixed"

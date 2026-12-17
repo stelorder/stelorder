@@ -15,6 +15,7 @@ parameters:
             paths:
                 - ../src/App.php
                 - ../src/Services/ImageService.php
+                - ../src/Services/EnvironmentService.php
     bootstrapFiles:
         - phpstan-bootstrap.php
     paths:

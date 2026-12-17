@@ -7,6 +7,8 @@ use Stel\Verifactu\Controllers\DTOs\CreateLocalSubscriptionDto;
 use Stel\Verifactu\Domain\Integration;
 use Stel\Verifactu\Domain\Subscription;
 use Stel\Verifactu\Logs\Logger;
+use Stel\Verifactu\Services\DTOs\Factories\SubscriptionFactory\SubscriptionType;
+use Stel\Verifactu\Services\DTOs\SaveWebhookDTO;
 use Stel\Verifactu\Services\StelService;
 use Stel\Verifactu\Services\SubscriptionService;
 use Stel\Verifactu\Services\WCWebhookService;
@@ -43,11 +45,17 @@ class WebhookSubscriptionService implements SubscriptionService {
             $localIds, // Local IDs will be empty as this subscription is only local
             $dto->externalId, // External ID will be null as this subscription is only local
             $dto->name,
-            [],
+            $this->defaultProps($dto->name),
             []
         );
         $result->setLocalType($dto->type);
         return $result;
+    }
+
+    /** Pedidos con las propiedades de la suscripción que crea el plugin al conectarse (facturas de pedidos). */
+    private function defaultProps(string $name): array
+    {
+        return $name === 'order' ? SaveWebhookDTO::build(SubscriptionType::INVOICE_ORDER)->getProps() : [];
     }
 
     public function deleteLocalSubscription(Subscription $subscription): void

@@ -15,17 +15,17 @@ class QueryProductsDto {
 		#[Assert\Type('string')]
 		//#[Assert\NotBlank(allowNull: true)]
 		#[Assert\Length(min: 0, max: 100)]
-		#[Assert\Regex(
-			pattern: '/^[a-zA-Z0-9\-_\.]+$/',
-			message: 'SKU must contain only alphanumeric characters, hyphens, underscores or dots.'
-		)]
+        #[Assert\Regex(
+            pattern: '/^(?!\s)(?!.*\s$)(?!.*\s{2})(?!.*%[0-9A-Fa-f]{2})[^\x00-\x1F\x7F<>]+$/u',
+            message: 'SKU contains invalid characters (control characters, HTML, URL-encoded octets or extra whitespace are not allowed) or has more than 100 characters.'
+        )]
 		public ?string $sku = null,
 		#[Assert\Type('string')]
 		#[Assert\NotBlank(allowNull: true)]
 		#[Assert\Length(max: 100)]
 		#[Assert\Regex(
 			pattern: '/^([0-9]+\-)*[0-9]+?$/',
-			message: 'global_unique_id must be a valid GTIN (8, 12, 13 or 14 digits).'
+			message: 'Barcode must be a valid GTIN (8, 12, 13 or 14 digits).'
 		)]
 		public ?string $global_unique_id = null,
 	){

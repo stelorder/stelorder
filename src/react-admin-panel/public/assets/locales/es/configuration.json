@@ -98,7 +98,13 @@
     "client_ref": "Referencia para clientes",
     "product_ref": "Referencia para productos",
     "warehouse": "Almacén",
-    "warehouse_placeholder": "Almacén principal"
+    "warehouse_placeholder": "Almacén principal",
+    "sync_taxes": {
+      "label": "Sincronizar impuestos en productos",
+      "yes": "Sí",
+      "no": "No",
+      "help": "Por defecto, los impuestos no se sincronizan y los productos se crean en STEL Order sin impuestos.\nSi activas esta opción, los impuestos se sincronizan entre ambas plataformas según su configuración y la ubicación de la tienda. Si no hay impuestos aplicables, el producto queda sin impuestos.\nSi WooCommerce incluye los impuestos en el precio, se descuentan al sincronizar con STEL Order y se vuelven a añadir al enviarlo a WooCommerce.\nImportante: configura los mismos impuestos en ambas plataformas para evitar diferencias en los precios."
+    }
   },
   "modal_save": "¡Guardado correctamente!",
   "modal_select_state": {

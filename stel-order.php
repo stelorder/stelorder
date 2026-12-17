@@ -4,7 +4,7 @@
  * Plugin Name: Stel Order
  * Description: Connect WooCommerce with STEL Order and sync orders, invoices, customers and products.
  * Plugin URI: https://www.stelorder.com/integraciones/woocommerce/
- * Version: 1.2.0
+ * Version: 1.3.0
  * Author: stelorder
  * Author URI: https://stelorder.com
  *

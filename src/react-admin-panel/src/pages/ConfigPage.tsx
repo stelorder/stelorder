@@ -1810,6 +1810,80 @@ export default function ConfigPage() {
                                   />
                                 </Form.Group>
                               </SimpleGrid.Item>
+                              <SimpleGrid.Item col={1}>
+                                <Form.Group
+                                    htmlProps={{
+                                      style: { textAlign: "left" },
+                                    }}
+                                >
+                                  <Form.Label
+                                      htmlProps={{
+                                        htmlFor: "syncTaxes",
+                                        style: {
+                                          textAlign: "left",
+                                          color:
+                                          theme.colors.orderSecondary.orderSecondary80,
+                                        },
+                                      }}
+                                  >
+                                    <div style={{
+                                      display: "flex",
+                                    }}>
+                                      <span>
+                                        {configTranslation("other_settings_section.sync_taxes.label")}
+                                      </span>
+                                      <HelpTooltip message={configTranslation("other_settings_section.sync_taxes.help")} maxWidth={"35vw"} alignMessage="middle" showIn={root} />
+                                    </div>
+                                  </Form.Label>
+                                  <Form.Select
+                                      optionValue={
+                                        data?.integrationConfig?.product_config?.sync_taxes
+                                            ? {
+                                              label: configTranslation("other_settings_section.sync_taxes.yes"),
+                                              value: "true",
+                                            }
+                                            : {
+                                              label: configTranslation("other_settings_section.sync_taxes.no"),
+                                              value: "false",
+                                            }
+                                      }
+                                      handleChange={(opt) => {
+                                        handleData((prev) => {
+                                          if (!prev) return prev;
+                                          return {
+                                            ...prev,
+                                            integrationConfig: {
+                                              ...prev.integrationConfig,
+                                              product_config: {
+                                                ...prev.integrationConfig
+                                                    .product_config,
+                                                sync_taxes: opt.value === "true",
+                                              },
+                                            },
+                                          };
+                                        });
+                                      }}
+                                      htmlProps={{
+                                        disabled: isDisabled,
+                                        id: "syncTaxes",
+                                        name: "syncTaxes",
+                                        style: {
+                                          textAlign: "left",
+                                        },
+                                      }}
+                                      options={[
+                                        {
+                                          label: configTranslation("other_settings_section.sync_taxes.no"),
+                                          value: "false",
+                                        },
+                                        {
+                                          label: configTranslation("other_settings_section.sync_taxes.yes"),
+                                          value: "true",
+                                        },
+                                      ]}
+                                  />
+                                </Form.Group>
+                              </SimpleGrid.Item>
                             </SimpleGrid>
                           </SimpleGrid.Item>
                         </SimpleGrid>

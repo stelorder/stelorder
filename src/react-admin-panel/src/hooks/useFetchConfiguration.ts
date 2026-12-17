@@ -24,6 +24,7 @@ export type IntegrationConfig = {
   };
   product_config: {
     serial_number_product_id: number | null;
+    sync_taxes?: boolean;
   };
   sales_order_config: {
     sync: boolean;

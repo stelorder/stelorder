@@ -5,6 +5,7 @@ namespace Stel\Verifactu\WooCommerce\Transformer;
 use Automattic\WooCommerce\Enums\ProductType;
 use Stel\Verifactu\Repositories\ProductRepository;
 use Stel\Verifactu\Services\ProductService;
+use Stel\Verifactu\Services\TaxService;
 use Stel\Verifactu\WooCommerce\Utils\ProductChangeTracker;
 use WC_Product_Variation;
 
@@ -42,7 +43,10 @@ class ProductTransformer {
 
         public function transform(array &$productData): void {
             /* @var \WC_Product[] $products */
-            $products = ['products' => []];
+            $products = [
+                'products' => [],
+                'prices_include_tax' => wc_prices_include_tax()
+            ];
 
             if ($this->isVariable($productData)) {
                 $products['products'] = $this->transformVariations($productData);
@@ -62,8 +66,14 @@ class ProductTransformer {
             }
             $loadedProduct = wc_get_product($productData['id']);
             $externalId = $loadedProduct ? $loadedProduct->get_meta(ProductRepository::SYNC_META_FIELD) : null;
+            $product['is_taxable'] = $loadedProduct->is_taxable();
+            $product['tax_combinations'] = self::loadTaxCombinations($loadedProduct);
             $product['entity_synchronized_id'] = !empty($externalId) ? $externalId : null;
             return $product;
+        }
+
+        public static function loadTaxCombinations(\WC_Product $product): array {
+            return TaxService::getInstance()->getTaxCombinations($product->get_tax_class());
         }
 
         private function isVariable(array $productData): bool {
@@ -96,6 +106,8 @@ class ProductTransformer {
                                 $variationData[$field] = self::getInstance()->{'variant_' . $field}($productVariation);
                             }
                         }
+                        $variationData['is_taxable'] = $productVariation->is_taxable();
+                        $variationData['tax_combinations'] = self::loadTaxCombinations($productVariation);
                         $variationData['wcId'] = $wcId;
                         $externalId = $productVariation->get_meta(ProductRepository::SYNC_META_FIELD);
                         $variationData['entity_synchronized_id'] = !empty($externalId) ? $externalId : null;

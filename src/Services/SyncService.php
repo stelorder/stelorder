@@ -8,6 +8,7 @@ use Stel\Verifactu\Domain\SyncEntityType;
 use Stel\Verifactu\Exceptions\EntityNotFound;
 use Stel\Verifactu\Repositories\ProductRepository;
 use Stel\Verifactu\Repositories\SyncRepository;
+use Stel\Verifactu\WooCommerce\Transformer\ProductTransformer;
 use WC_Product_Variation;
 
 class SyncService {
@@ -43,7 +44,8 @@ class SyncService {
             throw new Exception("A sync event is already in progress. Please wait for it to complete before starting a new one.");
         }
         $products = [
-            "products" => $this->getProductsData($productIds)
+            "products" => $this->getProductsData($productIds),
+            'prices_include_tax' => wc_prices_include_tax()
         ];
         $syncEventId = $this->stelEventService->sendPublishEvent(SyncEntityType::PRODUCT_TYPE->value, EventActionType::UPDATE, $products);
         $this->syncRepository->saveSyncEntity(SyncEntityType::PRODUCT_TYPE, $syncEventId);
@@ -98,6 +100,8 @@ class SyncService {
             }
             $externalId = $product->get_meta(ProductRepository::SYNC_META_FIELD);
             $productData['entity_synchronized_id'] = !empty($externalId) ? $externalId : null;
+            $productData['is_taxable'] = $product->is_taxable();
+            $productData['tax_combinations'] = ProductTransformer::loadTaxCombinations($product);
             $productsData[] = $productData;
         }
         return $productsData;

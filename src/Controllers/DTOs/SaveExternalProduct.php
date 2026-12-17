@@ -41,7 +41,7 @@ class SaveExternalProduct {
         #[Assert\Length(max: 100)]
         #[Assert\Regex(
             pattern: '/^[a-zA-Z0-9\-_\.]+$/',
-            message: 'global_unique_id must be a valid GTIN (8, 12, 13 or 14 digits).'
+            message: 'Barcode must be a valid GTIN (8, 12, 13 or 14 digits).'
         )]
         public ?string $global_unique_id = null,
 
@@ -53,8 +53,8 @@ class SaveExternalProduct {
         //#[Assert\NotBlank(allowNull: true)]
         #[Assert\Length(min: 0, max: 100)]
         #[Assert\Regex(
-            pattern: '/^[a-zA-Z0-9\-_\.]+$/',
-            message: 'SKU must contain only alphanumeric characters, hyphens, underscores or dots.'
+            pattern: '/^(?!\s)(?!.*\s$)(?!.*\s{2})(?!.*%[0-9A-Fa-f]{2})[^\x00-\x1F\x7F<>]+$/u',
+            message: 'SKU contains invalid characters (control characters, HTML, URL-encoded octets or extra whitespace are not allowed) or has more than 100 characters.'
         )]
         public ?string $sku = null,
 
@@ -78,7 +78,16 @@ class SaveExternalProduct {
 			    message: 'Each image URL must start with "http(s)://app.stelorder.com/".'
 		    )
 	    ])]
-	    public ?array $images = null
+	    public ?array $images = null,
+        /** @param list<float>|null $taxRates */
+        #[Assert\Type('array')]
+        #[Assert\All([
+            new Assert\NotNull(message: 'Each rate must not be null.'),
+            new Assert\Type(type: ['float', 'integer'], message: 'Each rate must be a number.'),
+            new Assert\GreaterThanOrEqual(value: 0.0, message: 'Each rate must be greater than or equal to 0.0.'),
+        ])]
+        #[SerializedName('tax-rates')]
+        public ?array $taxRates = null,
     ) {
         foreach (self::TEXT_FIELDS as $field) {
             if (isset($this->$field) && is_string($this->$field)) {

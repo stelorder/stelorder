@@ -323,6 +323,75 @@ class IntegrationService {
         return self::$instance;
     }
 
+    /**
+     * Estado local de la integración y de sus webhooks para el diagnóstico de consistencia.
+     * Sólo lectura: no llama al microservicio ni modifica la integración ni los webhooks.
+     *
+     * @return array{localIntegrationPresent: bool, localIntegrationId: ?string, platformId: ?string,
+     *               localSubscriptionsDetail: array, wcWebhooks: array, degraded: array}
+     */
+    public function getWebhooksDryRun(): array {
+        $integration = $this->integrationRepository->get();
+        $result = array(
+            'localIntegrationPresent'  => ! empty( $integration ),
+            'localIntegrationId'       => empty( $integration ) ? null : $integration->getIntegrationId(),
+            'platformId'               => empty( $integration ) ? null : $integration->getPlatformId(),
+            'localSubscriptionsDetail' => array(),
+            'wcWebhooks'               => array(),
+            'degraded'                 => array(),
+        );
+
+        $subscriptions = empty( $integration ) ? array() : ( $integration->getSubscriptions() ?? array() );
+        // Una suscripción guardada en local está sincronizada: las que se desactivan se eliminan del repositorio
+        $result['localSubscriptionsDetail'] = array_values( array_map(
+            function( Subscription $subscription ) {
+                return array(
+                    'id'          => $subscription->getExternalId(),
+                    'name'        => $subscription->getName(),
+                    'fields'      => $subscription->getFields() ?? array(),
+                    'props'       => $subscription->getProps(),
+                    'sync'        => true,
+                    'webhook_ids' => array_values( array_map( 'intval', $subscription->getLocalIds() ) ),
+                );
+            },
+            $subscriptions
+        ) );
+
+        // Webhooks de WooCommerce del plugin: los de sus suscripciones y los que llevan el prefijo "STEL " (huérfanos).
+        // WooCommerce los guarda en su tabla wc_webhooks, no como posts: se consultan con su data store.
+        $referencedIds = array();
+        foreach ( $subscriptions as $subscription ) {
+            foreach ( $subscription->getLocalIds() as $localId ) {
+                $referencedIds[] = (int) $localId;
+            }
+        }
+        $webhookIds = ( new \WC_Webhook_Data_Store() )->search_webhooks( array(
+            'limit'   => -1,
+            'orderby' => 'id',
+            'order'   => 'ASC',
+        ) );
+        foreach ( $webhookIds as $webhookId ) {
+            $webhook = wc_get_webhook( (int) $webhookId );
+            if ( empty( $webhook ) ) {
+                continue;
+            }
+            $isPluginWebhook = in_array( $webhook->get_id(), $referencedIds, true )
+                || 0 === strpos( $webhook->get_name(), 'STEL ' );
+            if ( ! $isPluginWebhook ) {
+                continue;
+            }
+            $result['wcWebhooks'][] = array(
+                'id'           => $webhook->get_id(),
+                'name'         => $webhook->get_name(),
+                'topic'        => $webhook->get_topic(),
+                'status'       => $webhook->get_status(),
+                'delivery_url' => $webhook->get_delivery_url(),
+            );
+        }
+
+        return $result;
+    }
+
     // TODO: Refactorizar la función para separar las responsabilidades del mapeo y de la adaptación de la respuesta
     public function getWebhooks(): array {
         $integration = $this->integrationRepository->get();

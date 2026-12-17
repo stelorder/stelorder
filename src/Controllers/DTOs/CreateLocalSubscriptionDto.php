@@ -19,7 +19,8 @@ class CreateLocalSubscriptionDto {
         #[Assert\Type('string')]
         #[Assert\NotNull]
         #[Assert\NotBlank]
-        #[Assert\EqualTo('product')]
+        // order desde la 1.3.0: el plugin sólo lo creaba al conectarse
+        #[Assert\Choice(choices: ['order', 'product'], message: 'name must be "order" or "product".')]
         public ?string $name = null,
 
 

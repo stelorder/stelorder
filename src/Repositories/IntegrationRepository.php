@@ -94,7 +94,8 @@ class IntegrationRepository {
             "platformId" => $platformId,
             "webhooks" => $webhooks
         );
-        error_log("Saving integration data: " . print_r($entity, true));
+        // el token no se escribe en el log de PHP
+        error_log("Saving integration data: " . print_r(array_merge($entity, array("token" => "***")), true));
         update_option(self::COLLECTION_NAME, $entity, false);
         return true;
     }

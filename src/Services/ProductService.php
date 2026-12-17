@@ -107,8 +107,9 @@ class ProductService {
 
 	private function createProduct(SaveExternalProduct $productDto): \WC_Product {
 		$product = new \WC_Product_Simple();
+		// El mapper asigna el precio (con impuestos si la tienda los incluye), salvo si es "0"
 		$product = $this->mapper->mapWithoutStock($productDto, $product);
-		if (isset($productDto->price)) {
+		if (isset($productDto->price) && $product->get_regular_price('edit') === '') {
 			$product->set_regular_price($productDto->price);
 		}
 		if ($productDto->stock_quantity !== null) {
